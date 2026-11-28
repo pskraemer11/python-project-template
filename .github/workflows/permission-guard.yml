@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   guard:
-    uses: pskraemer11/permission-guard/.github/workflows/guard.yml@eeecc973d6d6d11ea12578efcad6eb330e5f50ca # commit eeecc973
+    uses: pskraemer11/permission-guard/.github/workflows/guard.yml@c838ffc745f7d9a61755d20bd74cb05694c7b237 # commit eeecc973
 
   # Stable check name for the repository ruleset; runs only if the reusable
   # guard workflow succeeded.
