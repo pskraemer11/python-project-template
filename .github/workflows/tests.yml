@@ -58,11 +58,18 @@ jobs:
         run: python -m pytest -q
 
   # Stable check name for the repository ruleset. The matrix jobs above keep
-  # their OS-specific names; this job only aggregates their result.
+  # their OS-specific names; this job runs always() and only reports success
+  # when every predecessor succeeded, so failure/skipped/cancelled fail closed.
   tests:
     name: tests
+    if: always()
     needs: python
     runs-on: ubuntu-latest
     steps:
       - name: Matrix result
+        if: needs.python.result == 'success'
         run: echo "All Python matrix jobs passed."
+
+      - name: Fail when a matrix job did not succeed
+        if: needs.python.result != 'success'
+        run: exit 1
