@@ -232,6 +232,57 @@ try {
         throw "Check failed: $failed. Branch $Branch is left in place; $defaultBranch is unchanged."
     }
 
+    # Wait for the branch policy to report CLEAN before merging. Checks
+    # can be green while mergeStateStatus is still BLOCKED: the policy
+    # lags behind the --watch check above (seen twice on 2026-12-18,
+    # PRs #10 and #11 - 'gh pr merge' then failed with "the base branch
+    # policy prohibits the merge" although the PR was in fact mergeable).
+    # Poll mergeable/mergeStateStatus with the explicit PR number until
+    # both report ready. CONFLICTING/DIRTY and a BEHIND branch can never
+    # heal by waiting, so they abort at once instead of polling.
+    function Resolve-MergeReadiness {
+        param([string]$Mergeable, [string]$MergeStateStatus)
+        if ($Mergeable -eq 'CONFLICTING' -or $MergeStateStatus -eq 'DIRTY') { return 'abort-conflict' }
+        if ($MergeStateStatus -eq 'BEHIND') { return 'abort-behind' }
+        if ($Mergeable -eq 'MERGEABLE' -and $MergeStateStatus -eq 'CLEAN') { return 'ready' }
+        return 'poll'
+    }
+
+    $mergeDeadline = (Get-Date).AddMinutes(3)
+    $lastMergeable = 'UNKNOWN'
+    $lastMergeStateStatus = 'UNKNOWN'
+    $mergeReady = $false
+    while (-not $mergeReady) {
+        $view = (& gh pr view $prNumber --json mergeable,mergeStateStatus 2>&1 | Out-String).Trim()
+        if ($LASTEXITCODE -eq 0) {
+            try {
+                $prView = $view | ConvertFrom-Json
+                if ($prView.mergeable) { $lastMergeable = [string]$prView.mergeable }
+                if ($prView.mergeStateStatus) { $lastMergeStateStatus = [string]$prView.mergeStateStatus }
+            } catch {
+                # Unparseable answer: keep the last known state and poll on.
+            }
+        }
+        # On a gh failure the last known state is kept and polled until
+        # the deadline below decides.
+        $decision = Resolve-MergeReadiness -Mergeable $lastMergeable -MergeStateStatus $lastMergeStateStatus
+        if ($decision -eq 'ready') {
+            $mergeReady = $true
+        }
+        elseif ($decision -eq 'abort-conflict') {
+            throw "PR #$prNumber cannot be merged (mergeable=$lastMergeable, mergeStateStatus=$lastMergeStateStatus) - resolve the conflict first; polling cannot heal this. Branch $Branch is left in place; $defaultBranch is unchanged."
+        }
+        elseif ($decision -eq 'abort-behind') {
+            throw "PR #$prNumber is BEHIND $defaultBranch (mergeable=$lastMergeable, mergeStateStatus=$lastMergeStateStatus) - branch $Branch is behind the base and must be updated first; this script does not update it automatically. Branch $Branch is left in place; $defaultBranch is unchanged."
+        }
+        elseif ((Get-Date) -ge $mergeDeadline) {
+            throw "Timed out waiting for PR #$prNumber to become mergeable (last mergeable=$lastMergeable, mergeStateStatus=$lastMergeStateStatus). Branch $Branch is left in place; $defaultBranch is unchanged."
+        }
+        else {
+            Start-Sleep -Seconds 10
+        }
+    }
+
     # Use the PR number determined explicitly above directly here; no
     # new lookup - after --delete-branch the branch ref may be gone and
     # gh could then no longer resolve it.
