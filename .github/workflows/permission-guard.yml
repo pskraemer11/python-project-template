@@ -1,6 +1,6 @@
 # Runs the permission-guard test suite from its own repository.
 #
-# The called workflow checks out pskraemer11/permission-guard explicitly, so
+# The called workflow checks out pskraemer11/OpenCode-permission-guard explicitly, so
 # this repository needs no vendored copy. The plugin repository is public.
 name: permission-guard
 
@@ -13,14 +13,22 @@ permissions:
 
 jobs:
   guard:
-    uses: pskraemer11/permission-guard/.github/workflows/guard.yml@eeecc973d6d6d11ea12578efcad6eb330e5f50ca # commit eeecc973
+    uses: pskraemer11/OpenCode-permission-guard/.github/workflows/guard.yml@b5e5b94d7641ca6c0d50eff1685623d3d249f216 # commit b5e5b94
 
-  # Stable check name for the repository ruleset; runs only if the reusable
-  # guard workflow succeeded.
+  # Stable collector check name (runs in CI, but not a required ruleset
+  # check; always() runs this job and
+  # the steps below only report success when the reusable guard workflow
+  # succeeded, so failure/skipped/cancelled fail closed.
   permission-guard:
     name: permission-guard
+    if: always()
     needs: guard
     runs-on: ubuntu-latest
     steps:
       - name: Guard result
+        if: needs.guard.result == 'success'
         run: echo "permission-guard passed."
+
+      - name: Fail when the guard workflow did not succeed
+        if: needs.guard.result != 'success'
+        run: exit 1
