@@ -1,0 +1,7 @@
+# G-08 (24.11.2026): Zweitblick bei Regel-Aenderungen. Wer diese Dateien
+# aendert, sollte einen Review von @pskraemer11 einholen. Die CODEOWNERS-
+# Anfrage erscheint bei PRs; eine Review-Pflicht entsteht erst mit einem
+# passenden Ruleset (die Vorlage baseline.json verlangt 0 Approvals).
+/SECURITY.md @pskraemer11
+/.github/workflows/** @pskraemer11
+/.githooks/** @pskraemer11

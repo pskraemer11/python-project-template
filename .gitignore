@@ -17,3 +17,10 @@ staging/
 
 # Local archive of files that were removed from the repository
 backups/
+
+# Review reports
+.full-review/
+
+# Local planning and memory notes (never commit)
+/PLANUNG.md
+/MEMORIES.md

@@ -53,3 +53,27 @@ are pinned to LF in `.gitattributes` — a CRLF shebang makes them unusable.
 - API credentials come from the environment only; never write them to files.
 - Do not add telemetry or network calls that the documented workflow does not
   need.
+
+## Tests – tmp_path workaround (Codex Windows sandbox)
+
+Pytest creates `tmp_path` and basetemp directories with `mode=0o700`;
+the Codex sandbox can no longer list, write, or delete them afterwards.
+Therefore this repo follows:
+
+1. A persistent repo-local directory serves as the artifact root, e. g.
+   `tests/artifacts/` (created in `tests/conftest.py`).
+2. `tests/artifacts/` is listed in `.gitignore`.
+3. One directory per test under `tests/artifacts/` via `.mkdir()`
+   (without `mode`).
+4. Clean up after the test with `shutil.rmtree(..., ignore_errors=True)`.
+5. Do not use a `--basetemp` flag.
+
+Avoid:
+
+- `tmp_path` (pytest)
+- `tmp_path_factory.mktemp`
+- `tempfile.TemporaryDirectory` / `tempfile.mkdtemp`
+  (these also create `0o700` directories internally)
+
+Test artifacts temporarily live in the repo; since `tests/artifacts/`
+is already git-ignored, that is acceptable as a project convention.
