@@ -240,4 +240,54 @@ elif [ -f "$_gate_conf" ]; then
   fi
 fi
 
+# --- Template sync check (optional) ---------------------------------------
+# Compares this repo with its counterpart repo via the manifest in the
+# agents repo (~/.agents/references/template-sync.toml). Skipped when
+# TEMPLATE_SYNC_SKIP=1 or when the counterpart repo is not found (the
+# checker then exits 0). TEMPLATE_SYNC_STRICT=1 passes --strict and blocks
+# the push on failure; otherwise the output is shown but the exit code is
+# ignored. Hooks run from the worktree root, so relative candidate paths
+# below resolve against the repo that owns this hook.
+if [ "${TEMPLATE_SYNC_SKIP:-0}" != "1" ]; then
+  _sync_checker=""
+  for _sync_cand in \
+    "$HOME/.agents/references/scripts/check-template-sync.py" \
+    "references/scripts/check-template-sync.py" \
+    "../../.agents/references/scripts/check-template-sync.py"
+  do
+    if [ -f "$_sync_cand" ]; then _sync_checker="$_sync_cand"; break; fi
+  done
+  if [ -n "$_sync_checker" ]; then
+    _sync_python=$(command -v python3 || command -v python || true)
+    if [ -n "$_sync_python" ]; then
+      _sync_args=""
+      # In the agents repo the checker defaults apply; anywhere else the
+      # template root is this repo ("."), because the agents manifest
+      # is not present here.
+      if [ ! -f references/template-sync.toml ]; then
+        _sync_args="--template-root ."
+      fi
+      if [ "${TEMPLATE_SYNC_STRICT:-0}" = "1" ]; then
+        _sync_args="$_sync_args --strict"
+      fi
+      echo "Template-Sync: $_sync_python $_sync_checker $_sync_args"
+      if "$_sync_python" "$_sync_checker" $_sync_args; then
+        :
+      else
+        _sync_rc=$?
+        if [ "${TEMPLATE_SYNC_STRICT:-0}" = "1" ]; then
+          echo "" >&2
+          echo "PUSH BLOCKIERT - Template-Sync-Check fehlgeschlagen (Exit $_sync_rc)." >&2
+          _status=1
+        else
+          echo "Template-Sync: exit $_sync_rc ignored (TEMPLATE_SYNC_STRICT=1 enforces)." >&2
+        fi
+      fi
+    else
+      echo "Template-Sync: no python3/python found - skipped." >&2
+    fi
+  fi
+  unset _sync_checker _sync_cand _sync_python _sync_args _sync_rc
+fi
+
 exit "$_status"
