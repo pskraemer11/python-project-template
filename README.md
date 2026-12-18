@@ -44,6 +44,7 @@ workflow.
 | `.github/dependabot.yml`                 | Weekly pip and GitHub Actions updates                          |
 | `.githooks/`                             | commit-msg, pre-commit, pre-push and the test gate             |
 | `scripts/enable-hooks.ps1`               | Sets `core.hooksPath` for the current clone                    |
+| `scripts/ship.ps1`                       | Maintainer ship flow via branch and PR (waits, merges, pulls)  |
 | `tools/githooks-test/testrun.sh`         | Five behaviour probes for the pre-push hook                    |
 
 ## What `starter_app` is
@@ -98,6 +99,9 @@ The hooks are not active by default; `core.hooksPath` is local Git
 configuration. Run `scripts/enable-hooks.ps1` once per clone. `pre-commit`
 checks staged changes (gitleaks, privacy guard) and runs the test gate when a
 path matches `.githooks/test-gate.conf`; `pre-push` always runs the full gate.
+It also runs the optional template-sync check against `~/.agents` when the
+checker is present (warn-only unless `TEMPLATE_SYNC_STRICT=1`;
+`TEMPLATE_SYNC_SKIP=1` disables it).
 
 The hook files are pinned to LF in `.gitattributes`; a CRLF shebang makes them
 unusable.
