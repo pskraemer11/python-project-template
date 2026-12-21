@@ -34,6 +34,25 @@ fi
 
 _status=0
 
+# Git uebergibt die Ref-Update-Zeilen auf stdin. Sie werden einmal in eine
+# temporaere Datei gepuffert, damit die gemeinsame Pruefung und ein
+# projektlokales Gate (.githooks/pre-push.local) dieselben Zeilen sehen: der
+# Puffer geht unveraendert als stdin an den Adapter, inklusive mehrerer Zeilen,
+# CRLF und eines Pushs ohne Zeilen (No-Op). Ohne Puffer waere stdin nach dem
+# Lesen verbraucht und das lokale Gate saehe nichts.
+_refbuf="$(mktemp 2>/dev/null)" || _refbuf=""
+if [ -z "$_refbuf" ]; then
+  echo "" >&2
+  echo "PUSH BLOCKIERT - keine temporaere Datei fuer die Ref-Updates (fail closed)." >&2
+  exit 1
+fi
+trap 'rm -f "$_refbuf"' EXIT
+if ! cat > "$_refbuf"; then
+  echo "" >&2
+  echo "PUSH BLOCKIERT - Ref-Updates konnten nicht gepuffert werden (fail closed)." >&2
+  exit 1
+fi
+
 while read -r _lref _lsha _rref _rsha; do
   # Zeilenende-Stoerung abklemmen: Manche Pruefstrecken uebergeben die
   # Wertszeile mit CR; ohne Abklemmung wuerde der Bereich leer dastehen.
@@ -110,7 +129,7 @@ while read -r _lref _lsha _rref _rsha; do
     echo "  Der Wert selbst wird absichtlich nicht ausgegeben." >&2
     _status=1
   fi
-done
+done < "$_refbuf"
 
 # --- Skill-Urteilsdatei (Bring-Schuld des Skill-Repos, 05.11.2026) ----------
 # Letzte lokale Pruefung vor dem Push. Der pre-commit schreibt die Datei fort;
@@ -135,6 +154,35 @@ if [ -f "$_verdicts_tool" ] && [ -f "$_verdicts_db" ]; then
       echo "  dann die Aenderung committen." >&2
       _status=1
     fi
+  fi
+fi
+
+# --- Projektlokaler Zusatz (optional) ---------------------------------------
+# Die Datei ist projektspezifisch und nicht Teil dieser Vorlage. Sie laeuft
+# nach den gemeinsamen Pruefungen und bekommt
+#   - die Ref-Update-Zeilen unveraendert als stdin (siehe Puffer oben),
+#   - die Argumente von Git: Remote-Name und Remote-URL.
+# Ein Exitcode ungleich 0 blockiert den Push (fail closed); der Code wird
+# gemeldet, damit die Ursache zuzuordnen ist.
+# GITHOOKS_TEST_GATE=0 schaltet nur das Test-Gate unten ab, nicht diese Datei.
+# Hat die gemeinsame Pruefung schon blockiert, laeuft der Zusatz nicht mehr:
+# der Push ist ohnehin blockiert, und die Projekttests waeren reine Wartezeit.
+if [ "$_status" -ne 0 ] && [ -f .githooks/pre-push.local ]; then
+  echo "pre-push: gemeinsame Pruefung hat blockiert - projektlokales Gate uebersprungen." >&2
+elif [ -f .githooks/pre-push.local ]; then
+  echo "pre-push: projektlokales Gate .githooks/pre-push.local"
+  # if-Form statt Einzelaufruf: die Vorlage setzt beim gitleaks-Lauf unbedingt
+  # "set -e". Ein scheiterndes lokales Gate wuerde das Skript sonst sofort und
+  # ohne Meldung verlassen. In der if-Bedingung ist errexit ausgesetzt, der
+  # Exitcode wird gemeldet und der Push regulaer blockiert.
+  if sh .githooks/pre-push.local "$@" < "$_refbuf"; then
+    :
+  else
+    _local_rc=$?
+    echo "" >&2
+    echo "PUSH BLOCKIERT - projektlokales Gate .githooks/pre-push.local fehlgeschlagen (Exit-Code $_local_rc)." >&2
+    echo "  Das Gate gehoert dem Projekt; Details stehen in .githooks/README.md." >&2
+    _status=1
   fi
 fi
 
