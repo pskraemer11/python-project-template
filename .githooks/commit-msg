@@ -35,4 +35,23 @@ if printf '%s' "$_ident" | grep -Eiq "$_pat"; then
   _block "verbotene E-Mail-Domain in der Autor-/Committer-Identitaet."
 fi
 
+# --- Projektlokaler Zusatz (optional) ---------------------------------------
+# Die Datei ist projektspezifisch und nicht Teil dieser Vorlage. Sie bekommt
+# den vollstaendigen Pfad der Nachrichtendatei als erstes Argument und blockiert
+# den Commit mit ihrem Exitcode (fail closed). Fehlt die Datei, aendert sich
+# nichts.
+if [ -f .githooks/commit-msg.local ]; then
+  # if-Form: ein scheiterndes lokales Gate soll die Meldung unten erzeugen und
+  # nicht als errexit das Skript verlassen.
+  if sh .githooks/commit-msg.local "$_msgfile"; then
+    :
+  else
+    _local_rc=$?
+    echo "" >&2
+    echo "COMMIT BLOCKIERT - projektlokales Gate .githooks/commit-msg.local fehlgeschlagen (Exit-Code $_local_rc)." >&2
+    echo "  Das Gate gehoert dem Projekt; Details stehen in .githooks/README.md." >&2
+    exit 1
+  fi
+fi
+
 exit 0
