@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   guard:
-    uses: pskraemer11/OpenCode-permission-guard/.github/workflows/guard.yml@b5e5b94d7641ca6c0d50eff1685623d3d249f216 # commit b5e5b94
+    uses: pskraemer11/OpenCode-permission-guard/.github/workflows/guard.yml@9466b860db8b1ee913b32bd74d5f4faaa233ba5c # commit b5e5b94
 
   # Stable collector check name (runs in CI, but not a required ruleset
   # check; always() runs this job and
