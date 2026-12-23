@@ -13,6 +13,12 @@
 *.gguf binary
 *.woff binary
 *.woff2 binary
+*.ods binary
+*.xlsx binary
+*.docx binary
+*.pptx binary
+*.odt binary
+*.zip binary
 
 # Kept explicit next to the default: they document the files that break first
 # and survive a later change of the default.

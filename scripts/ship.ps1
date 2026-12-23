@@ -61,14 +61,21 @@ try {
     Invoke-Git @('status', '--short', '--branch') | Write-Host
 
     # Block only tracked changes. Untracked files (screenshots, review/)
-    # are left untouched and merely listed - they are not part of the
+    # are left untouched and merely counted - they are not part of the
     # commit, and the commit is what gets shipped here.
     $dirty = Invoke-Git @('status', '--porcelain', '--untracked-files=no')
     if ($dirty) { throw "Working tree is not clean:`n$dirty" }
     $untracked = Invoke-Git @('ls-files', '--others', '--exclude-standard')
     if ($untracked) {
-        Write-Host 'Note: untracked files are left untouched:'
-        $untracked -split "`n" | ForEach-Object { Write-Host "  $_" }
+        $untrackedPaths = @($untracked -split "`n" | Where-Object { $_ -ne '' })
+        Write-Host "Note: $($untrackedPaths.Count) untracked files are left untouched:"
+        $untrackedPaths |
+            Group-Object {
+                $top = ($_ -split '/')[0].TrimEnd("`r").Trim('"')
+                if ($_ -match '/') { "$top/" } else { $top }
+            } |
+            Sort-Object Count -Descending |
+            ForEach-Object { Write-Host "  $($_.Name): $($_.Count)" }
     }
 
     $current = Invoke-Git @('rev-parse', '--abbrev-ref', 'HEAD')
@@ -97,7 +104,7 @@ try {
             "gh pr list --head $Branch --state open (reuse PR number, create one otherwise)",
             "gh pr checks <number> --watch --required",
             "gh pr checks <number> --json state,name (look for FAILURE)",
-            "gh pr merge <number> --merge --delete-branch",
+            "gh pr merge <number> --merge --delete-branch (fallback: --squash if merge commits are not allowed)",
             "git switch $defaultBranch",
             "git pull --ff-only"
         )
@@ -111,7 +118,7 @@ try {
             "gh pr create --base $defaultBranch --head $Branch --fill (capture PR number from output URL; fallback: gh pr list lookup)",
             "gh pr checks <number> --watch --required",
             "gh pr checks <number> --json state,name (look for FAILURE)",
-            "gh pr merge <number> --merge --delete-branch",
+            "gh pr merge <number> --merge --delete-branch (fallback: --squash if merge commits are not allowed)",
             "git switch $defaultBranch",
             "git pull --ff-only"
         )
@@ -232,6 +239,10 @@ try {
         throw "Check failed: $failed. Branch $Branch is left in place; $defaultBranch is unchanged."
     }
 
+    # Use the PR number determined explicitly above directly here; no
+    # new lookup - after --delete-branch the branch ref may be gone and
+    # gh could then no longer resolve it.
+
     # Wait for the branch policy to report CLEAN before merging. Checks
     # can be green while mergeStateStatus is still BLOCKED: the policy
     # lags behind the --watch check above (seen twice on 2026-12-18,
@@ -283,10 +294,12 @@ try {
         }
     }
 
-    # Use the PR number determined explicitly above directly here; no
-    # new lookup - after --delete-branch the branch ref may be gone and
-    # gh could then no longer resolve it.
-    & gh pr merge $prNumber --merge --delete-branch
+    $mergeOut = (& gh pr merge $prNumber --merge --delete-branch 2>&1 | Out-String)
+    if ($LASTEXITCODE -ne 0 -and $mergeOut -match 'Merge commits are not allowed') {
+        Write-Host 'Merge commits not allowed; retrying with --squash.'
+        $mergeOut = (& gh pr merge $prNumber --squash --delete-branch 2>&1 | Out-String)
+    }
+    if ($mergeOut.Trim()) { Write-Host $mergeOut.Trim() }
     if ($LASTEXITCODE -ne 0) {
         # gh exits non-zero when the merge succeeded but the branch
         # cleanup failed - e.g. a local change blocked the switch to the

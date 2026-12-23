@@ -20,7 +20,3 @@ backups/
 
 # Review reports
 .full-review/
-
-# Local planning and memory notes (never commit)
-/PLANUNG.md
-/MEMORIES.md
