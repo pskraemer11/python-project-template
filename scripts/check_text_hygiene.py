@@ -12,7 +12,24 @@ import subprocess
 from pathlib import Path
 
 # Mirrors the binary exceptions in .gitattributes; extend both lists together.
-BINARY_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".ico", ".gguf", ".woff", ".woff2"})
+BINARY_SUFFIXES = frozenset(
+    {
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".gif",
+        ".ico",
+        ".gguf",
+        ".woff",
+        ".woff2",
+        ".ods",
+        ".xlsx",
+        ".docx",
+        ".pptx",
+        ".odt",
+        ".zip",
+    }
+)
 BOM = b"\xef\xbb\xbf"
 
 
